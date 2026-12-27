@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "非官方 HarmonyOS 自托管 openJiuwen / JiuwenSwarm 移动控制台。"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "群枢控制台入口。"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "群枢"
+    },
+    {
+      "name": "app_title",
+      "value": "群枢"
+    }
+  ]
+}
