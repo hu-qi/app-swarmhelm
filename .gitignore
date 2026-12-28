@@ -20,3 +20,4 @@
 *.csr
 *.pass
 signing-config*.json
+/logs
