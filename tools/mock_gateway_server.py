@@ -132,11 +132,15 @@ def make_handler(state: MockState):
             m_ctrl = re.fullmatch(r"/api/v1/sessions/([^/]+)/swarmflow/actions/(pause|resume|stop)", path)
             if m_ctrl:
                 sid, action = m_ctrl.group(1), m_ctrl.group(2)
-                state.controls.append({"session_id": sid, "action": action})
+                run_id = str(body.get("run_id") or body.get("workflow_run_id") or "").strip()
+                if not run_id:
+                    self._send_json(200, client_err(req_id, "ERROR", "run_id is required"))
+                    return
+                state.controls.append({"session_id": sid, "run_id": run_id, "action": action})
                 for run in state.runs:
                     if run["session_id"] == sid:
                         run["status"] = "paused" if action == "pause" else "running" if action == "resume" else "failed"
-                self._send_json(200, client_ok(req_id, {"accepted": True, "session_id": sid, "action": action}))
+                self._send_json(200, client_ok(req_id, {"accepted": True, "session_id": sid, "run_id": run_id, "action": action}))
                 return
 
             self._send_json(404, client_err(req_id, "NOT_FOUND", f"unknown path: {path}"))

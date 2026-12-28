@@ -120,12 +120,13 @@ export class GatewayClient {
     token: string,
     allowInsecureLan: boolean,
     sessionId: string,
+    runId: string,
     action: 'pause' | 'resume' | 'stop'
   ): Promise<GatewayCallResult> {
     const check = validateGatewayUrl(baseUrl, allowInsecureLan);
     if (!check.valid) {
       return { ok: false, statusCode: 0, latencyMs: 0, bodyText: '', errorMessage: check.errorCode };
     }
-    return await this.execute(buildSwarmflowControlRoute(check.normalizedUrl, token, sessionId, action));
+    return await this.execute(buildSwarmflowControlRoute(check.normalizedUrl, token, sessionId, runId, action));
   }
 }

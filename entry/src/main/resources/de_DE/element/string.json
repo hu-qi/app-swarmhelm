@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Inoffizielle HarmonyOS-Konsole für selbst gehostete openJiuwen / JiuwenSwarm-Gateways."
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "SwarmHelm-Einstieg."
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "app_title",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "widget_desc",
+      "value": "Aktive Runs und offene Freigaben."
+    },
+    {
+      "name": "widget_running",
+      "value": "AKTIV"
+    },
+    {
+      "name": "widget_pending",
+      "value": "OFFEN"
+    },
+    {
+      "name": "widget_open_inbox",
+      "value": "INBOX"
+    },
+    {
+      "name": "widget_open_swarm",
+      "value": "SWARM"
+    }
+  ]
+}

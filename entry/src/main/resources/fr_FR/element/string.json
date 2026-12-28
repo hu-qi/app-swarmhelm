@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Console mobile HarmonyOS non officielle pour passerelles openJiuwen / JiuwenSwarm auto-hébergées."
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Entrée SwarmHelm."
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "app_title",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "widget_desc",
+      "value": "Exécutions actives et validations en attente."
+    },
+    {
+      "name": "widget_running",
+      "value": "ACTIFS"
+    },
+    {
+      "name": "widget_pending",
+      "value": "ATTENTE"
+    },
+    {
+      "name": "widget_open_inbox",
+      "value": "INBOX"
+    },
+    {
+      "name": "widget_open_swarm",
+      "value": "SWARM"
+    }
+  ]
+}

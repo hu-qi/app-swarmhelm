@@ -15,6 +15,26 @@
     {
       "name": "app_title",
       "value": "群枢"
+    },
+    {
+      "name": "widget_desc",
+      "value": "实时查看集群运行数与待审批数。"
+    },
+    {
+      "name": "widget_running",
+      "value": "运行中"
+    },
+    {
+      "name": "widget_pending",
+      "value": "待审批"
+    },
+    {
+      "name": "widget_open_inbox",
+      "value": "审批"
+    },
+    {
+      "name": "widget_open_swarm",
+      "value": "集群"
     }
   ]
 }

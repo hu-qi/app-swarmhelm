@@ -1,0 +1,10 @@
+{
+  "specialAPIs": [
+    {
+      "apiType": "User preferences APIs",
+      "reasons": [
+        "Access preferences data in-app"
+      ]
+    }
+  ]
+}

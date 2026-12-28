@@ -1,5 +1,5 @@
 import { common, ConfigurationConstant } from '@kit.AbilityKit';
-import { uiMaterial } from '@kit.ArkUI';
+import { LengthMetrics, uiMaterial } from '@kit.ArkUI';
 import {
   AgentNode,
   AppearanceMode,
@@ -15,36 +15,44 @@ import {
   SwarmStats,
   SwarmTab
 } from '../model/SwarmTypes';
-import { validateGatewayUrl } from '../engine/protocol_adapter';
+import { parsePairingQr, validateGatewayUrl } from '../engine/protocol_adapter';
 import {
   appendDispatchedRun,
   applyRunControl,
   computeSwarmStats,
   formatDurationCompact,
   formatTokensCompact,
+  ingestInteractionEvent,
   resolveApprovalIdempotent
 } from '../engine/swarm_state';
 import { createDemoSnapshot, createMockDispatchedRun } from '../engine/mock_gateway';
 import { DEFAULT_PREFS, VaultStore } from '../services/VaultStore';
-import { getUiStrings, UiStrings } from '../services/SwarmI18n';
+import { getUiStrings, LOCALE_OPTIONS, LocaleOption, UiStrings } from '../services/SwarmI18n';
 import { GatewayClient } from '../services/GatewayClient';
+import { GatewayWsClient } from '../services/GatewayWsClient';
+import { verifyHighRiskApproval } from '../services/AuthGuard';
+import { scanGatewayQr } from '../services/ScanPairing';
+import { syncSwarmWidgets } from '../services/FormSyncService';
 
 @Entry
 @Component
 struct Index {
   private vault: VaultStore = new VaultStore();
   private client: GatewayClient = new GatewayClient();
+  private wsClient: GatewayWsClient = new GatewayWsClient();
 
   @StorageProp('currentColorMode') systemColorMode: number = ConfigurationConstant.ColorMode.COLOR_MODE_LIGHT;
   @StorageProp('swarmhelmTopInsetPx') topInsetPx: number = 0;
   @StorageProp('swarmhelmBottomInsetPx') bottomInsetPx: number = 0;
   @StorageProp('swarmhelmWindowHeightPx') windowHeightPx: number = 0;
+  @StorageProp('pendingQuickTab') @Watch('onQuickTabChange') pendingQuickTab: string = '';
 
   @State private prefs: SwarmPreferences = DEFAULT_PREFS;
   @State private locale: LocaleCode = DEFAULT_PREFS.locale;
   @State private state: SwarmStateSnapshot = createDemoSnapshot(Date.now());
   @State private activeTab: SwarmTab = 'swarm';
   @State private approvalFilter: 'all' | 'high' | 'pending' = 'all';
+  @State private wsConnected: boolean = false;
 
   @State private dispatchPrompt: string = '';
   @State private dispatchMode: SwarmMode = 'swarm';
@@ -69,6 +77,97 @@ struct Index {
 
   aboutToAppear(): void {
     this.bootstrap();
+    this.consumeQuickTab();
+  }
+
+  aboutToDisappear(): void {
+    this.wsClient.disconnect();
+  }
+
+  private onQuickTabChange(): void {
+    this.consumeQuickTab();
+  }
+
+  private consumeQuickTab(): void {
+    const tab: string = this.pendingQuickTab;
+    if (tab === 'swarm' || tab === 'approvals' || tab === 'dispatch' || tab === 'nodes') {
+      this.activeTab = tab as SwarmTab;
+      AppStorage.setOrCreate<string>('pendingQuickTab', '');
+    }
+  }
+
+  private pushWidgetSync(): void {
+    try {
+      const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const stats: SwarmStats = computeSwarmStats(this.state);
+      const label: string = this.prefs.demoMode ? this.s().statusDemo : this.activeEndpoint().label;
+      syncSwarmWidgets(ctx, stats.runningCount, stats.waitingApprovalCount, stats.highRiskCount, label);
+    } catch (_err) {
+      // Ignore on previewer.
+    }
+  }
+
+  private async resolveToken(endpointId: string): Promise<string> {
+    return await this.vault.loadTokenSecure(endpointId);
+  }
+
+  private toggleWsConnection(ep: GatewayEndpoint): void {
+    if (ep.isDemo) {
+      this.statusBanner = this.s().statusDemo;
+      return;
+    }
+    if (this.wsConnected) {
+      this.wsClient.disconnect();
+      this.wsConnected = false;
+      this.statusBanner = this.s().statusDisconnected;
+      return;
+    }
+    this.resolveToken(ep.id).then((token: string) => {
+      const started: boolean = this.wsClient.connect(ep.baseUrl, token, ep.allowInsecureLan, {
+        onOpen: () => {
+          this.wsConnected = true;
+          this.statusBanner = this.s().wsLiveTag;
+        },
+        onInteraction: (evt) => {
+          this.state = ingestInteractionEvent(this.state, evt, Date.now());
+          this.pushWidgetSync();
+        },
+        onClose: (_reason: string) => {
+          this.wsConnected = false;
+        },
+        onError: (msg: string) => {
+          this.wsConnected = false;
+          this.statusBanner = msg;
+        }
+      });
+      if (!started) {
+        this.wsConnected = false;
+      }
+    });
+  }
+
+  private async handleScanQr(): Promise<void> {
+    try {
+      const ctx: common.UIAbilityContext = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const res = await scanGatewayQr(ctx);
+      if (!res.ok) {
+        this.draftNodeError = this.s().scanFail;
+        return;
+      }
+      const parsed = parsePairingQr(res.rawValue);
+      if (!parsed.valid) {
+        this.draftNodeError = parsed.errorCode;
+        return;
+      }
+      this.draftNodeLabel = parsed.label;
+      this.draftNodeUrl = parsed.url;
+      this.draftNodeToken = parsed.token;
+      this.draftNodeAllowLan = parsed.allowInsecureLan;
+      this.draftNodeError = '';
+      this.statusBanner = this.s().scanOk;
+    } catch (_err) {
+      this.draftNodeError = this.s().scanFail;
+    }
   }
 
   private async bootstrap(): Promise<void> {
@@ -102,6 +201,7 @@ struct Index {
           lastSyncAt: Date.now()
         };
       }
+      this.pushWidgetSync();
     } catch (_err) {
       // Keep demo snapshot ready.
     }
@@ -351,10 +451,17 @@ struct Index {
       this.openSheet('approval_detail');
       return;
     }
+    if (approve && item.risk === 'high' && !this.prefs.demoMode) {
+      const auth = await verifyHighRiskApproval(this.s().confirmHighRiskTitle);
+      if (!auth.authenticated) {
+        this.statusBanner = this.s().authCancelledMsg;
+        return;
+      }
+    }
     const decisionAction: string = approve ? 'approve_once' : 'continue_without_overlay';
     if (!this.prefs.demoMode) {
       const ep: GatewayEndpoint = this.activeEndpoint();
-      const token: string = this.vault.getSessionToken(ep.id);
+      const token: string = await this.resolveToken(ep.id);
       const res = await this.client.sendApprovalAnswer(
         ep.baseUrl,
         token,
@@ -378,6 +485,7 @@ struct Index {
       this.decisionNote,
       Date.now()
     );
+    this.pushWidgetSync();
     this.confirmHighRiskId = '';
     this.decisionNote = '';
     this.statusBanner = approve ? this.s().approvedTag : this.s().rejectedTag;
@@ -389,14 +497,15 @@ struct Index {
   private async handleRunControl(run: SwarmRun, action: 'pause' | 'resume' | 'stop'): Promise<void> {
     if (!this.prefs.demoMode) {
       const ep: GatewayEndpoint = this.activeEndpoint();
-      const token: string = this.vault.getSessionToken(ep.id);
-      const res = await this.client.controlSwarmflow(ep.baseUrl, token, ep.allowInsecureLan, run.sessionId, action);
+      const token: string = await this.resolveToken(ep.id);
+      const res = await this.client.controlSwarmflow(ep.baseUrl, token, ep.allowInsecureLan, run.sessionId, run.id, action);
       if (!res.ok) {
         this.statusBanner = res.errorMessage;
         return;
       }
     }
     this.state = applyRunControl(this.state, run.id, action, Date.now());
+    this.pushWidgetSync();
     this.closeSheet();
   }
 
@@ -413,6 +522,7 @@ struct Index {
     if (this.prefs.demoMode) {
       const run: SwarmRun = createMockDispatchedRun(prompt, this.dispatchMode, sessionId, nowMs);
       this.state = appendDispatchedRun(this.state, run, null, nowMs);
+      this.pushWidgetSync();
       this.dispatchPrompt = '';
       this.dispatchSessionId = '';
       this.dispatchFeedback = this.s().dispatchOkDemo;
@@ -420,7 +530,7 @@ struct Index {
       return;
     }
     const ep: GatewayEndpoint = this.activeEndpoint();
-    const token: string = this.vault.getSessionToken(ep.id);
+    const token: string = await this.resolveToken(ep.id);
     const res = await this.client.dispatchTask(
       ep.baseUrl,
       token,
@@ -436,6 +546,7 @@ struct Index {
     }
     const run: SwarmRun = createMockDispatchedRun(prompt, this.dispatchMode, sessionId, nowMs);
     this.state = appendDispatchedRun(this.state, run, null, nowMs);
+    this.pushWidgetSync();
     this.dispatchPrompt = '';
     this.dispatchSessionId = '';
     this.dispatchFeedback = this.s().dispatchOkLive;
@@ -452,7 +563,7 @@ struct Index {
       this.statusBanner = this.s().healthOk + ' · 38 ms';
       return;
     }
-    const token: string = this.vault.getSessionToken(ep.id);
+    const token: string = await this.resolveToken(ep.id);
     const res = await this.client.checkHealth(ep.baseUrl, token, ep.allowInsecureLan);
     checking = false;
     this.isCheckingHealth = checking;
@@ -516,7 +627,7 @@ struct Index {
       lastLatencyMs: 0,
       lastHealthyAt: 0
     };
-    this.vault.setSessionToken(newId, this.draftNodeToken);
+    await this.vault.saveTokenSecure(newId, this.draftNodeToken);
     const nextEndpoints: Array<GatewayEndpoint> = this.state.endpoints.slice();
     nextEndpoints.push(ep);
     await this.vault.saveEndpoints(nextEndpoints.filter((item: GatewayEndpoint): boolean => !item.isDemo));
@@ -550,6 +661,8 @@ struct Index {
   private toggleDemoMode(enabled: boolean): void {
     const nowMs: number = Date.now();
     if (enabled) {
+      this.wsClient.disconnect();
+      this.wsConnected = false;
       const demo: SwarmStateSnapshot = createDemoSnapshot(nowMs);
       const custom: Array<GatewayEndpoint> = this.state.endpoints.filter((e: GatewayEndpoint): boolean => !e.isDemo);
       const merged: Array<GatewayEndpoint> = demo.endpoints.concat(custom);
@@ -1199,13 +1312,24 @@ struct Index {
             }
             .width('100%')
 
-            Row({ space: 10 }) {
+            Row({ space: 8 }) {
               Text(ep.baseUrl)
                 .fontSize(12)
                 .fontColor(this.cTextSecondary())
                 .layoutWeight(1)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
+              if (!ep.isDemo) {
+                Button(this.wsConnected ? this.s().wsDisconnectBtn : this.s().wsConnectBtn)
+                  .height(30)
+                  .fontSize(11)
+                  .fontColor(this.wsConnected ? this.cSuccess() : this.cTextPrimary())
+                  .backgroundColor(this.cBgElevated())
+                  .borderRadius(8)
+                  .onClick(() => {
+                    this.toggleWsConnection(ep);
+                  })
+              }
               Button(this.s().checkHealthBtn)
                 .height(30)
                 .fontSize(12)
@@ -1234,6 +1358,7 @@ struct Index {
         }
 
         Button(this.s().addNodeBtn)
+          .id('btn_add_node')
           .width('100%')
           .height(42)
           .fontSize(14)
@@ -1264,15 +1389,20 @@ struct Index {
 
         Divider().color(this.cHairline()).strokeWidth(0.5)
 
-        Row() {
+        Column({ space: 8 }) {
           Text(this.s().languageTitle)
             .fontSize(14)
             .fontColor(this.cTextPrimary())
-          Blank()
-          Row({ space: 6 }) {
-            this.localeChip('zh-CN', '中文')
-            this.localeChip('en-US', 'EN')
+            .width('100%')
+          Flex({
+            wrap: FlexWrap.Wrap,
+            space: { main: LengthMetrics.vp(6), cross: LengthMetrics.vp(6) }
+          }) {
+            ForEach(LOCALE_OPTIONS, (opt: LocaleOption) => {
+              this.localeChip(opt.code, opt.shortLabel)
+            }, (opt: LocaleOption): string => opt.code + '_' + (this.locale === opt.code ? '1' : '0'))
           }
+          .width('100%')
         }
         .width('100%')
 
@@ -1284,7 +1414,7 @@ struct Index {
             .fontSize(14)
             .fontColor(this.cAccent())
           Blank()
-          Text('v0.1.0')
+          Text('v1.0.0')
             .fontSize(12)
             .fontColor(this.cTextSecondary())
             .fontFeature('"tnum" 1')
@@ -1424,7 +1554,7 @@ struct Index {
       }
     }
     .width('100%')
-    .padding({ left: 20, right: 20, top: 8, bottom: this.bottomSafeVp() + 18 })
+    .padding({ left: 20, right: 20, top: 20, bottom: this.bottomSafeVp() + 20 })
   }
 
   @Builder
@@ -1488,7 +1618,7 @@ struct Index {
         .width('100%')
       } else {
         Button(this.s().closeBtn)
-          .id('sheet_close_btn')
+          .id('sheet_run_close_btn')
           .width('100%')
           .height(42)
           .fontColor(this.cTextPrimary())
@@ -1579,7 +1709,7 @@ struct Index {
         .width('100%')
       } else {
         Button(this.s().closeBtn)
-          .id('sheet_close_btn')
+          .id('sheet_approval_close_btn')
           .width('100%')
           .height(42)
           .fontColor(this.cTextPrimary())
@@ -1638,6 +1768,16 @@ struct Index {
 
       Scroll() {
         Column({ space: 10 }) {
+          Button(this.s().scanQrBtn)
+            .id('btn_scan_qr')
+            .width('100%')
+            .height(38)
+            .fontSize(13)
+            .fontColor(this.cAccent())
+            .backgroundColor(this.cAccentSoft())
+            .borderRadius(12)
+            .onClick(() => { this.handleScanQr(); })
+
           TextInput({ placeholder: this.s().nodeLabelPlaceholder, text: this.draftNodeLabel })
             .height(42)
             .fontColor(this.cTextPrimary())
@@ -1689,6 +1829,7 @@ struct Index {
 
       Row({ space: 10 }) {
         Button(this.s().cancelBtn)
+          .id('sheet_node_cancel')
           .layoutWeight(1)
           .height(42)
           .fontColor(this.cTextPrimary())
@@ -1763,6 +1904,7 @@ struct Index {
     .bindSheet($$this.showSheet, this.buildSheetContent(), {
       detents: [SheetSize.FIT_CONTENT],
       dragBar: true,
+      showClose: false,
       backgroundColor: this.cBgSurface(),
       onDisappear: () => {
         this.sheetKind = 'none';

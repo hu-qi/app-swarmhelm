@@ -266,10 +266,12 @@ export function buildSwarmflowControlRoute(
   baseUrl: string,
   token: string,
   sessionId: string,
+  runId: string,
   action: 'pause' | 'resume' | 'stop'
 ): ApiRoutePlan {
   const payload: Record<string, Object> = {};
   payload['session_id'] = sessionId;
+  payload['run_id'] = runId;
   return {
     method: 'POST',
     url: buildRestUrl(baseUrl, '/sessions/' + encodeURIComponent(sessionId) + '/swarmflow/actions/' + action),
@@ -504,5 +506,62 @@ export function parseClientEnvelope(rawJson: string): ClientEnvelopeResult {
     dataJson: '',
     errorCode: 'ERROR',
     errorMessage: readStr(root, 'message', 'Request rejected')
+  };
+}
+
+export interface PairingQrPayload {
+  valid: boolean;
+  label: string;
+  url: string;
+  token: string;
+  allowInsecureLan: boolean;
+  errorCode: string;
+}
+
+/**
+ * Parses a gateway pairing QR code. Supports either:
+ *   - JSON: {"label":"...", "url":"https://...", "token":"...", "allowInsecureLan": false}
+ *   - Plain URL: https://gw.example.com:19000 or wss://gw.example.com:19000
+ */
+export function parsePairingQr(raw: string): PairingQrPayload {
+  const trimmed: string = raw.trim();
+  if (trimmed.length === 0) {
+    return { valid: false, label: '', url: '', token: '', allowInsecureLan: false, errorCode: 'EMPTY_QR' };
+  }
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed: Object = JSON.parse(trimmed) as Object;
+      if (parsed !== null && typeof parsed === 'object') {
+        const rec: Record<string, Object> = parsed as Record<string, Object>;
+        const url: string = readStr(rec, 'url', '');
+        const allowLan: boolean = rec['allowInsecureLan'] === true;
+        const check = validateGatewayUrl(url, allowLan);
+        if (!check.valid) {
+          return { valid: false, label: '', url: url, token: '', allowInsecureLan: allowLan, errorCode: check.errorCode };
+        }
+        return {
+          valid: true,
+          label: readStr(rec, 'label', ''),
+          url: check.normalizedUrl,
+          token: readStr(rec, 'token', ''),
+          allowInsecureLan: allowLan,
+          errorCode: ''
+        };
+      }
+    } catch (_err) {
+      return { valid: false, label: '', url: '', token: '', allowInsecureLan: false, errorCode: 'INVALID_QR_JSON' };
+    }
+  }
+  const check = validateGatewayUrl(trimmed, false);
+  if (!check.valid) {
+    return { valid: false, label: '', url: trimmed, token: '', allowInsecureLan: false, errorCode: check.errorCode };
+  }
+  return {
+    valid: true,
+    label: '',
+    url: check.normalizedUrl,
+    token: '',
+    allowInsecureLan: false,
+    errorCode: ''
   };
 }

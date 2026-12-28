@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "자체 호스팅 openJiuwen / JiuwenSwarm 게이트웨이용 비공식 HarmonyOS 모바일 콘솔."
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "SwarmHelm 콘솔."
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "app_title",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "widget_desc",
+      "value": "실행 중 작업과 승인 대기 건수."
+    },
+    {
+      "name": "widget_running",
+      "value": "실행 중"
+    },
+    {
+      "name": "widget_pending",
+      "value": "대기"
+    },
+    {
+      "name": "widget_open_inbox",
+      "value": "승인"
+    },
+    {
+      "name": "widget_open_swarm",
+      "value": "스웜"
+    }
+  ]
+}

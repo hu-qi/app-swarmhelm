@@ -80,9 +80,25 @@ export default class EntryAbility extends UIAbility {
     }
   }
 
-  onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+  private captureQuickTab(want: Want): void {
+    try {
+      const tab: Object | undefined = want.parameters?.['quickTab'];
+      if (typeof tab === 'string' && tab.length > 0) {
+        AppStorage.setOrCreate<string>('pendingQuickTab', tab);
+      }
+    } catch (_err) {
+      // Ignore missing parameter.
+    }
+  }
+
+  onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, '%{public}s', 'SwarmHelm onCreate');
     this.syncColorMode(this.context.config.colorMode);
+    this.captureQuickTab(want);
+  }
+
+  onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    this.captureQuickTab(want);
   }
 
   onConfigurationUpdate(newConfig: Configuration): void {

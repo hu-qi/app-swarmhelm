@@ -103,6 +103,16 @@ export default function abilityTest() {
       await zhChip.click();
       await wait(500);
 
+      // Verify Add Gateway sheet opens with ScanKit QR pairing button
+      const addNodeBtn: Component = await driver.waitForComponent(ON.id('btn_add_node'), 5000);
+      await addNodeBtn.click();
+      await wait(650);
+      const scanQrBtn: Component = await driver.waitForComponent(ON.id('btn_scan_qr'), 5000);
+      expect(scanQrBtn !== null).assertTrue();
+      const cancelNodeBtn: Component = await driver.waitForComponent(ON.id('sheet_node_cancel'), 5000);
+      await cancelNodeBtn.click();
+      await wait(450);
+
       const aboutRow: Component = await driver.waitForComponent(ON.id('row_about'), 5000);
       await aboutRow.click();
       await wait(600);

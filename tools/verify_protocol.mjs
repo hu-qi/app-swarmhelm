@@ -93,8 +93,8 @@ try {
   assert.equal(answerEnv.ok, true);
   assert.equal(JSON.parse(answerEnv.dataJson).event_type, 'team.input.accepted');
 
-  // 6. SwarmFlow pause/resume
-  const pauseRoute = proto.buildSwarmflowControlRoute(BASE, TOKEN, 'sess_live_test', 'pause');
+  // 6. SwarmFlow pause/resume (requires run_id per live workswarm==0.2.11 handler)
+  const pauseRoute = proto.buildSwarmflowControlRoute(BASE, TOKEN, 'sess_live_test', 'run_live_42', 'pause');
   const pauseResp = await fetch(pauseRoute.url, {
     method: pauseRoute.method,
     headers: pauseRoute.headers,

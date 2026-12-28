@@ -15,6 +15,26 @@
     {
       "name": "app_title",
       "value": "SwarmHelm"
+    },
+    {
+      "name": "widget_desc",
+      "value": "Live Swarm status and pending approvals."
+    },
+    {
+      "name": "widget_running",
+      "value": "RUNNING"
+    },
+    {
+      "name": "widget_pending",
+      "value": "PENDING"
+    },
+    {
+      "name": "widget_open_inbox",
+      "value": "INBOX"
+    },
+    {
+      "name": "widget_open_swarm",
+      "value": "SWARM"
     }
   ]
 }

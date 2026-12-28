@@ -30,7 +30,8 @@ const proto = loadPureEts('entry/src/main/ets/engine/protocol_adapter.ets', [
   'buildE2ARequest',
   'normalizeInteractionEvent',
   'computeReconnectDelayMs',
-  'parseClientEnvelope'
+  'parseClientEnvelope',
+  'parsePairingQr'
 ]);
 
 const stateMod = loadPureEts('entry/src/main/ets/engine/swarm_state.ets', [
@@ -82,8 +83,9 @@ test('REST route builders and WS role headers match jiuwenswarm v0.2.11', () => 
   assert.equal(aBody.params.answers[0].action, 'approve_once');
   assert.equal(aBody.params.answers[0].note, 'ok');
 
-  const ctrl = proto.buildSwarmflowControlRoute('https://gw.local:19000', '', 'sess_1', 'pause');
+  const ctrl = proto.buildSwarmflowControlRoute('https://gw.local:19000', '', 'sess_1', 'run_42', 'pause');
   assert.equal(ctrl.url, 'https://gw.local:19000/api/v1/sessions/sess_1/swarmflow/actions/pause');
+  assert.equal(JSON.parse(ctrl.bodyJson).run_id, 'run_42');
 });
 
 test('interaction normalization and reconnect backoff', () => {
@@ -189,4 +191,29 @@ test('parseClientEnvelope handles jiuwenswarm v0.2.11 ok, health, and error enve
   const bad = proto.parseClientEnvelope('not-json');
   assert.equal(bad.ok, false);
   assert.equal(bad.errorCode, 'INVALID_JSON');
+});
+
+test('parsePairingQr parses JSON and plain TLS URLs while blocking insecure remote URLs', () => {
+  const fromJson = proto.parsePairingQr(JSON.stringify({
+    label: 'macmini-prod',
+    url: 'https://gw.example.com:19000/',
+    token: 'tok_abc',
+    allowInsecureLan: false
+  }));
+  assert.equal(fromJson.valid, true);
+  assert.equal(fromJson.label, 'macmini-prod');
+  assert.equal(fromJson.url, 'https://gw.example.com:19000');
+  assert.equal(fromJson.token, 'tok_abc');
+
+  const fromUrl = proto.parsePairingQr('wss://gw.example.com:19000/api/v1');
+  assert.equal(fromUrl.valid, true);
+  assert.equal(fromUrl.url, 'wss://gw.example.com:19000');
+
+  const badRemote = proto.parsePairingQr('http://public.example.com:19000');
+  assert.equal(badRemote.valid, false);
+  assert.equal(badRemote.errorCode, 'TLS_REQUIRED');
+
+  const badJson = proto.parsePairingQr('{broken');
+  assert.equal(badJson.valid, false);
+  assert.equal(badJson.errorCode, 'INVALID_QR_JSON');
 });

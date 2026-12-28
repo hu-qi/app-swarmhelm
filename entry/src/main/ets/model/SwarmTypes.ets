@@ -1,4 +1,4 @@
-export type LocaleCode = 'zh-CN' | 'en-US';
+export type LocaleCode = 'zh-CN' | 'en-US' | 'ja-JP' | 'de-DE' | 'es-ES' | 'fr-FR' | 'ko-KR';
 export type AppearanceMode = 'system' | 'light' | 'dark';
 export type SwarmTab = 'swarm' | 'approvals' | 'dispatch' | 'nodes';
 export type SwarmMode = 'work' | 'code' | 'swarm' | 'single';

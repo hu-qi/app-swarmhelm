@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "セルフホスト型 openJiuwen / JiuwenSwarm 向け非公式 HarmonyOS モバイルコンソール。"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "SwarmHelm コンソール。"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "app_title",
+      "value": "SwarmHelm"
+    },
+    {
+      "name": "widget_desc",
+      "value": "Swarm の稼働数と承認待ち件数。"
+    },
+    {
+      "name": "widget_running",
+      "value": "稼働中"
+    },
+    {
+      "name": "widget_pending",
+      "value": "承認待ち"
+    },
+    {
+      "name": "widget_open_inbox",
+      "value": "承認"
+    },
+    {
+      "name": "widget_open_swarm",
+      "value": "Swarm"
+    }
+  ]
+}
